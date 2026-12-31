@@ -5,7 +5,8 @@ project(Video-Sync LANGUAGES C VERSION 0.0.0)
 set (SRC
     local_player_controls
     main
-    remote_control
+    remote_control_client
+    remote_control_host
 )
 
 list(TRANSFORM SRC APPEND ".c")

@@ -1,11 +1,12 @@
 #include "remote_control.h"
+#include "local_player_controls.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
 static void bad_arg(const char *const argument)
 {
-    fprintf(stderr, "Bad argument: \"%s\"\n", argument);
+    fprintf(stderr, "Bad argument: \"%s\". Run without args for help.\n", argument);
 
     exit(1);
 }
@@ -29,6 +30,13 @@ int main(const int argc, char *const *const argv)
     if (argc < 2)
     {
         print_usage(argv[0]);
+
+        return 1;
+    }
+
+    if (local_player_controls_test())
+    {
+        fputs("playerctl not installed.\n", stderr);
 
         return 1;
     }
