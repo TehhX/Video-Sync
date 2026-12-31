@@ -12,17 +12,42 @@ int remote_control_host_loop(const size_t port)
     if (!rand_stream)
     {
         perror("Couldn't open random stream");
-        exit(1);
+
+        return 1;
     }
 
     size_t key;
     if (fread(&key, sizeof(size_t), 1, rand_stream) != 1)
     {
         perror("Couldn't read from random stream");
-        exit(1);
+
+        return 1;
     }
 
-    fprintf(stderr, "HOST: (%zu | %zu)\n", port, key);
+    const int listener = socket(AF_INET, SOCK_STREAM, 0);
+
+    setsockopt(listener, 0, SO_REUSEADDR, &(int){ 1 }, sizeof(int));
+
+    struct sockaddr_in listener_sockaddr_in =
+    {
+        .sin_family = AF_INET,
+        .sin_port = htons(port),
+        .sin_addr = { INADDR_ANY }
+    };
+
+    if (bind(listener, (struct sockaddr *) &listener_sockaddr_in, sizeof(listener_sockaddr_in)))
+    {
+        perror("Couldn't bind listener");
+
+        return 1;
+    }
+
+    if (listen(listener, 64))
+    {
+        perror("Couldn't listen");
+
+        return 1;
+    }
 
     return 0;
 }
