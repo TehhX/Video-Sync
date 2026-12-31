@@ -1,3 +1,5 @@
 # Video-Sync
 
-Synchronises video playback across devices
+Synchronises video playback across devices.
+
+Currently Linux only.
