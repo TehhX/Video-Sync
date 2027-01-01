@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(Video-Sync LANGUAGES C VERSION 0.0.0)
+project(Video-Sync LANGUAGES C VERSION 0.0.0 HOMEPAGE_URL https://github.com/TehhX/Video-Sync/)
 
 set (SRC
     local_player_controls
