@@ -56,11 +56,20 @@ static void new_connection(const int new_fd)
     dprintf(new_fd, HANDSHAKE_ANSWER);
 }
 
-static void send_to_all_connections(const char message[static 9])
+static void send_to_all_connections(const local_player_time_t time, const local_player_status_t status, const int excepted)
 {
+    char outgoing_buf[MESSAGE_SIZE];
+    memcpy(outgoing_buf, &time, sizeof(local_player_time_t));
+    memcpy(outgoing_buf + sizeof(local_player_time_t), &status, sizeof(local_player_status_t));
+
     for (size_t i = 0; i < connections_len; ++i)
     {
-        if (9 != write(connections[i], message, 9))
+        if (connections[i] == excepted)
+        {
+            continue;
+        }
+
+        if (sizeof(outgoing_buf) != write(connections[i], outgoing_buf, sizeof(outgoing_buf)))
         {
             perror("Error writing to connection");
         }
@@ -70,39 +79,30 @@ static void send_to_all_connections(const char message[static 9])
 // Returns 1 if closed and should be cleaned up
 static int read_connection(const int connection_fd)
 {
-    char incoming_char;
-    const ssize_t read_retval = read(connection_fd, &incoming_char, 1);
+    local_player_status_t incoming_status;
+    const ssize_t read_retval = read(connection_fd, &incoming_status, sizeof(incoming_status));
 
-    // No input to read
-    if (read_retval == (ssize_t) - 1)
+    if (read_retval == READ_EMPTY)
     {
         return 0;
     }
-    // Socket was closed by other side
-    else if (read_retval == 0)
+    else if (read_retval == READ_CLOSED)
     {
         return 1;
     }
 
-    if (incoming_char == CEND_PLAY)
+    fprintf(stderr, "Received status %c.\n", incoming_status);
+
+    if (local_player_controls_set_status(incoming_status) == 2)
     {
-        local_player_controls_play();
-    }
-    else if (incoming_char == CEND_PAUSE)
-    {
-        local_player_controls_pause();
-    }
-    else
-    {
+        fprintf(stderr, "Bad status %d received, closing connection.\n", incoming_status);
+
         close(connection_fd);
 
         return 1;
     }
 
-    char outgoing_buf[sizeof(size_t) + 1];
-    *(size_t *) outgoing_buf = local_player_controls_time();
-    outgoing_buf[sizeof(outgoing_buf) - 1] = incoming_char;
-    send_to_all_connections(outgoing_buf);
+    send_to_all_connections(local_player_controls_time(), incoming_status, connection_fd);
 
     return 0;
 }
@@ -183,6 +183,8 @@ int remote_control_host_loop(const size_t port)
 
     fprintf(stderr, "Host key: %zu\n", key);
 
+    local_player_status_t previous_status = local_player_controls_status();
+
     while (1)
     {
         const int new_fd = accept(listener, NULL, 0);
@@ -199,6 +201,15 @@ int remote_control_host_loop(const size_t port)
             {
                 return 1;
             }
+
+            const local_player_status_t current_status = local_player_controls_status();
+            if (current_status != previous_status)
+            {
+                fprintf(stderr, "Sending " local_player_time_s " %c\n", local_player_controls_time(), current_status);
+                send_to_all_connections(local_player_controls_time(), current_status, 0);
+            }
+
+            previous_status = current_status;
 
             usleep(1000 * SLEEP_MS);
         }

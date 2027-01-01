@@ -4,16 +4,18 @@
 #include <stddef.h>
 
 #ifdef _REMOTE_CONTROL_INTERNAL
-    #define SLEEP_MS 50
+    #include <stdint.h>
+    typedef uint32_t position_t;
+
+    #define SLEEP_MS 15
 
     #define HANDSHAKE_INITIATE "Video-Sync"
     #define HANDSHAKE_ANSWER   "Video-Sync-Accept"
 
-    #define SEND_PAUSE "P"
-    #define CEND_PAUSE SEND_PAUSE[0]
+    #define READ_CLOSED 0
+    #define READ_EMPTY ((ssize_t) -1)
 
-    #define  SEND_PLAY "R"
-    #define  CEND_PLAY SEND_PLAY[0]
+    #define MESSAGE_SIZE (sizeof(position_t) + sizeof(local_player_status_t))
 #endif
 
 extern int remote_control_host_loop(size_t port);

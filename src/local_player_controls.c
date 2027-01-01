@@ -8,39 +8,66 @@ int local_player_controls_test()
     return system("playerctl -v &> /dev/null");
 }
 
-int local_player_controls_play()
+static int local_player_controls_play()
 {
     return system("playerctl play");
 }
 
-int local_player_controls_pause()
+static int local_player_controls_pause()
 {
     return system("playerctl pause");
 }
 
-int local_player_controls_seek(const size_t seek_seconds)
+int local_player_controls_set_status(const local_player_status_t new_status)
 {
-    char cmdbuf[64] = "playerctl position ";
-    sprintf(cmdbuf + 19, "%zu", seek_seconds);
+    switch (new_status)
+    {
+        break; case player_status_stopped:
+        {
+            return 1;
+        }
+        break; case player_status_error:
+        {
+            return 1;
+        }
+        break; case player_status_paused:
+        {
+            return local_player_controls_pause();
+        }
+        break; case player_status_playing:
+        {
+            return local_player_controls_play();
+        }
+        break; default:
+        {
+            return 2;
+        }
+    }
+}
+
+int local_player_controls_seek(const local_player_time_t local_player_time)
+{
+    char cmdbuf[32] = "playerctl position ";
+    sprintf(cmdbuf + 19, local_player_time_s, local_player_time);
 
     return system(cmdbuf);
 }
 
-size_t local_player_controls_time()
+local_player_time_t local_player_controls_time()
 {
     FILE *const playerctl_command_stream = popen("playerctl position 2> /dev/null", "r");
     if (!playerctl_command_stream)
     {
-        return SIZE_MAX;
+        return local_player_time_err;
     }
 
-    size_t position;
-    fscanf(playerctl_command_stream, "%zu", &position);
+    local_player_time_t position;
+    fscanf(playerctl_command_stream, local_player_time_s, &position);
 
     return position;
 }
 
-enum player_status local_player_controls_status()
+local_player_status_t local_player_controls_status()
 {
     FILE *const playerctl_command_stream = popen("playerctl status 2> /dev/null", "r");
     if (!playerctl_command_stream)
