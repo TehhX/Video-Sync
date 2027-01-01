@@ -13,9 +13,9 @@ int local_player_controls_play()
     return system("playerctl play");
 }
 
-int local_player_controls_playpause()
+int local_player_controls_pause()
 {
-    return system("playerctl play-pause");
+    return system("playerctl pause");
 }
 
 int local_player_controls_seek(const size_t seek_seconds)
@@ -28,7 +28,7 @@ int local_player_controls_seek(const size_t seek_seconds)
 
 size_t local_player_controls_time()
 {
-    FILE *const playerctl_command_stream = popen("playerctl position", "r");
+    FILE *const playerctl_command_stream = popen("playerctl position 2> /dev/null", "r");
     if (!playerctl_command_stream)
     {
         return SIZE_MAX;
@@ -37,10 +37,41 @@ size_t local_player_controls_time()
     size_t position;
     fscanf(playerctl_command_stream, "%zu", &position);
 
-    if (fclose(playerctl_command_stream))
+    return position;
+}
+
+enum player_status local_player_controls_status()
+{
+    FILE *const playerctl_command_stream = popen("playerctl status 2> /dev/null", "r");
+    if (!playerctl_command_stream)
     {
-        return SIZE_MAX;
+        return player_status_error;
     }
 
-    return position;
+    char status_buf[2];
+    fread(status_buf, 2, 1, playerctl_command_stream);
+
+    if (status_buf[0] == 'S')
+    {
+        return player_status_stopped;
+    }
+    else if (status_buf[0] == 'P')
+    {
+        if (status_buf[1] == 'a')
+        {
+            return player_status_paused;
+        }
+        else if (status_buf[1] == 'l')
+        {
+            return player_status_playing;
+        }
+        else
+        {
+            return player_status_error;
+        }
+    }
+    else
+    {
+        return player_status_error;
+    }
 }

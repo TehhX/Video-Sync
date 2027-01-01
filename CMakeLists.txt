@@ -14,5 +14,9 @@ list(TRANSFORM SRC PREPEND "src/")
 
 add_executable(${PROJECT_NAME} ${SRC})
 
-target_compile_options(${PROJECT_NAME} PRIVATE "-Wall" "-Wextra" "-fsanitize=address" "-fsanitize=undefined")
-target_link_options(${PROJECT_NAME} PRIVATE "-fsanitize=address" "-fsanitize=undefined")
+if (${CMAKE_BUILD_TYPE} STREQUAL "Debug")
+    target_compile_definitions(${PROJECT_NAME} PRIVATE "VIDEO_SYNC_DEBUG")
+
+    target_compile_options(${PROJECT_NAME} PRIVATE "-Wall" "-Wextra" "-fsanitize=address" "-fsanitize=undefined")
+    target_link_options(${PROJECT_NAME} PRIVATE "-fsanitize=address" "-fsanitize=undefined")
+endif ()

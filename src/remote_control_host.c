@@ -2,6 +2,7 @@
 #include "remote_control.h"
 
 #include "common.h"
+#include "local_player_controls.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,7 +15,6 @@
 #include <sys/socket.h>
 
 #define SIZE_MAX_LEN 20
-#define SLEEP_MS 25
 
 static size_t key;
 
@@ -23,70 +23,137 @@ static int *connections = NULL;
 
 static void new_connection(const int new_fd)
 {
+    int new_fd_flags;
+    if ((fcntl(new_fd, F_GETFL, &new_fd_flags) == -1) || (fcntl(new_fd, F_SETFL, new_fd_flags | O_NONBLOCK) == -1))
+    {
+        perror("Couldn't set new connection to non-blocking");
+
+        return;
+    }
+
     size_t incoming_key;
-    char handshake_buff[sizeof(HANDSHAKE) - 1], key_buf[SIZE_MAX_LEN + 1];
+    char handshake_buff[sizeof(HANDSHAKE_INITIATE) - 1], key_buf[SIZE_MAX_LEN];
     if
     (
-        sizeof(handshake_buff) != read(new_fd, handshake_buff, sizeof(handshake_buff)) ||
-        memcmp(handshake_buff, HANDSHAKE, sizeof(HANDSHAKE) - 1) ||
+        sizeof(handshake_buff) != read(new_fd, handshake_buff, sizeof(HANDSHAKE_INITIATE) - 1) ||
+        memcmp(handshake_buff, HANDSHAKE_INITIATE, sizeof(HANDSHAKE_INITIATE) - 1) ||
         (0 >= read(new_fd, key_buf, sizeof(key_buf))) ||
         (1 > sscanf(key_buf, "%zu", &incoming_key)) ||
         incoming_key != key
     ){
-        fprintf(stderr, "Bad handshake on new connection.\n%.*s\n%s", (int) sizeof(handshake_buff), handshake_buff, key_buf);
+        fputs("Bad handshake on new connection.\n", stderr);
 
         dprintf(new_fd, "Video-Sync-Fail");
         close(new_fd);
+
+        return;
     }
 
     brealloc(connections, ++connections_len * sizeof(*connections));
-
     connections[connections_len - 1] = new_fd;
 
     fprintf(stderr, "Connection #%zu accepted.\n", connections_len);
-    dprintf(new_fd, "Video-Sync-Accept");
+    dprintf(new_fd, HANDSHAKE_ANSWER);
+}
+
+static void send_to_all_connections(const char message[static 9])
+{
+    for (size_t i = 0; i < connections_len; ++i)
+    {
+        if (9 != write(connections[i], message, 9))
+        {
+            perror("Error writing to connection");
+        }
+    }
+}
+
+// Returns 1 if closed and should be cleaned up
+static int read_connection(const int connection_fd)
+{
+    char incoming_char;
+    const ssize_t read_retval = read(connection_fd, &incoming_char, 1);
+
+    // No input to read
+    if (read_retval == (ssize_t) - 1)
+    {
+        return 0;
+    }
+    // Socket was closed by other side
+    else if (read_retval == 0)
+    {
+        return 1;
+    }
+
+    if (incoming_char == CEND_PLAY)
+    {
+        local_player_controls_play();
+    }
+    else if (incoming_char == CEND_PAUSE)
+    {
+        local_player_controls_pause();
+    }
+    else
+    {
+        close(connection_fd);
+
+        return 1;
+    }
+
+    char outgoing_buf[sizeof(size_t) + 1];
+    *(size_t *) outgoing_buf = local_player_controls_time();
+    outgoing_buf[sizeof(outgoing_buf) - 1] = incoming_char;
+    send_to_all_connections(outgoing_buf);
+
+    return 0;
 }
 
 static int read_current_connections()
 {
+    for (size_t i = 0; i < connections_len; ++i)
+    {
+        if (read_connection(connections[i]))
+        {
+            memcpy(connections + i, connections + i + 1, sizeof(*connections) * (connections_len - i - 1));
+            brealloc(connections, --connections_len * sizeof(*connections));
+
+            --i;
+        }
+    }
+
     return 0;
 }
 
 int remote_control_host_loop(const size_t port)
 {
-    FILE *const rand_stream = fopen("/dev/random", "r");
-    if (!rand_stream)
-    {
-        perror("Couldn't open random stream");
+    #ifdef VIDEO_SYNC_DEBUG
+        key = SIZE_MAX;
+    #else
+        FILE *const rand_stream = fopen("/dev/random", "r");
+        if (!rand_stream)
+        {
+            perror("Couldn't open random stream");
 
-        return 1;
-    }
+            return 1;
+        }
 
-    if (fread(&key, sizeof(size_t), 1, rand_stream) != 1)
-    {
-        perror("Couldn't read from random stream");
+        if (fread(&key, sizeof(size_t), 1, rand_stream) != 1)
+        {
+            perror("Couldn't read from random stream");
 
-        return 1;
-    }
+            return 1;
+        }
 
-    if (fclose(rand_stream))
-    {
-        perror("Couldn't close random stream");
+        if (fclose(rand_stream))
+        {
+            perror("Couldn't close random stream");
 
-        return 1;
-    }
+            return 1;
+        }
+    #endif
 
-    const int listener = socket(AF_INET, SOCK_STREAM, 0);
+    const int listener = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
 
-    int listener_flags;
-    if ((fcntl(listener, F_GETFL, &listener_flags) == -1) || (fcntl(listener, F_SETFL, listener_flags | O_NONBLOCK) == -1))
-    {
-        perror("Couldn't set non-blocking");
-
-        return 1;
-    }
-
-    if (setsockopt(listener, 0, SO_REUSEADDR, &(int){ 1 }, sizeof(int)))
+    if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &(int){ 1 }, sizeof(int)))
     {
         perror("Couldn't set socket to reusable");
 
